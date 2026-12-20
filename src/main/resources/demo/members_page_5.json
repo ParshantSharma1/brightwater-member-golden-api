@@ -1,0 +1,280 @@
+{
+ "snapshot_date": "2026-12-11",
+ "page": 5,
+ "page_size": 25,
+ "total_pages": 5,
+ "next_page": null,
+ "data": [
+  {
+   "mbr_id": "SYN-M-032858",
+   "first_name": "Gloria",
+   "last_name": "Juarez",
+   "sex": "F",
+   "birth_year": 1960,
+   "preferred_language": "en",
+   "phone": "(317) 555-0134",
+   "care_manager": "Gomez L.",
+   "risk_score": 1.7,
+   "open_gaps": [
+    "GSD"
+   ],
+   "last_contact_at": null,
+   "last_contact_outcome": null,
+   "contact_prefs": {
+    "phone": true,
+    "sms": false,
+    "do_not_contact": false
+   },
+   "enrollment_status": "active"
+  },
+  {
+   "mbr_id": "SYN-M-559177",
+   "first_name": "Leon",
+   "last_name": "Juarez",
+   "sex": "F",
+   "birth_year": 1969,
+   "preferred_language": "en",
+   "phone": "(317) 555-0167",
+   "care_manager": "Huang J.",
+   "risk_score": 1.87,
+   "open_gaps": [
+    "COL-E",
+    "BCS-E"
+   ],
+   "last_contact_at": "2026-09-16T21:03:00Z",
+   "last_contact_outcome": "voicemail",
+   "contact_prefs": {
+    "phone": true,
+    "sms": false,
+    "do_not_contact": false
+   },
+   "enrollment_status": "deceased"
+  },
+  {
+   "mbr_id": "SYN-M-168824",
+   "first_name": "Celeste",
+   "last_name": "Prewitt",
+   "sex": "F",
+   "birth_year": 1980,
+   "preferred_language": "es",
+   "phone": "(317) 555-0193",
+   "care_manager": "Gomez L.",
+   "risk_score": 1.25,
+   "open_gaps": [
+    "COL-E",
+    "GSD"
+   ],
+   "last_contact_at": "2026-11-02T17:36:00Z",
+   "last_contact_outcome": "no_answer",
+   "contact_prefs": {
+    "phone": true,
+    "sms": false,
+    "do_not_contact": false
+   },
+   "enrollment_status": "active"
+  },
+  {
+   "mbr_id": "SYN-M-614457",
+   "first_name": "Esperanza",
+   "last_name": "Rasmussen",
+   "sex": "F",
+   "birth_year": 1944,
+   "preferred_language": "en",
+   "phone": "(317) 555-0188",
+   "care_manager": "Huang J.",
+   "risk_score": 4.13,
+   "open_gaps": [
+    "BCS-E"
+   ],
+   "last_contact_at": "2026-11-07T16:14:00Z",
+   "last_contact_outcome": "voicemail",
+   "contact_prefs": {
+    "phone": true,
+    "sms": false,
+    "do_not_contact": false
+   },
+   "enrollment_status": "active"
+  },
+  {
+   "mbr_id": "SYN-M-989743",
+   "first_name": "Lucia",
+   "last_name": "Nakashima",
+   "sex": "F",
+   "birth_year": 1973,
+   "preferred_language": "en",
+   "phone": "(317) 555-0148",
+   "care_manager": "Gomez L.",
+   "risk_score": 1.62,
+   "open_gaps": [
+    "BCS-E",
+    "GSD",
+    "COL-E"
+   ],
+   "last_contact_at": "2026-09-20T15:09:00Z",
+   "last_contact_outcome": "wrong_number",
+   "contact_prefs": {
+    "phone": true,
+    "sms": false,
+    "do_not_contact": false
+   },
+   "enrollment_status": "active"
+  },
+  {
+   "mbr_id": "SYN-M-043112",
+   "first_name": "Leon",
+   "last_name": "Nwosu",
+   "sex": "M",
+   "birth_year": 1951,
+   "preferred_language": "en",
+   "phone": "(317) 555-0176",
+   "care_manager": "Huang J.",
+   "risk_score": 2.69,
+   "open_gaps": [
+    "COL-E"
+   ],
+   "last_contact_at": null,
+   "last_contact_outcome": null,
+   "contact_prefs": {
+    "phone": true,
+    "sms": true,
+    "do_not_contact": false
+   },
+   "enrollment_status": "active"
+  },
+  {
+   "mbr_id": "SYN-M-043007",
+   "first_name": "Katherine",
+   "last_name": "Bautista",
+   "sex": "M",
+   "birth_year": 1944,
+   "preferred_language": "en",
+   "phone": "(317) 555-0102",
+   "care_manager": "Ito M.",
+   "risk_score": 3.61,
+   "open_gaps": [
+    "BCS-E"
+   ],
+   "last_contact_at": "2026-08-28T20:01:00Z",
+   "last_contact_outcome": "reached",
+   "contact_prefs": {
+    "phone": true,
+    "sms": false,
+    "do_not_contact": false
+   },
+   "enrollment_status": "active"
+  },
+  {
+   "mbr_id": "SYN-M-267101",
+   "first_name": "Gloria",
+   "last_name": "Villarreal",
+   "sex": "F",
+   "birth_year": 1954,
+   "preferred_language": "es",
+   "phone": "(317) 555-0137",
+   "care_manager": "Huang J.",
+   "risk_score": 1.86,
+   "open_gaps": [
+    "BCS-E",
+    "COL-E"
+   ],
+   "last_contact_at": "2026-09-25T16:34:00Z",
+   "last_contact_outcome": "voicemail",
+   "contact_prefs": {
+    "phone": true,
+    "sms": false,
+    "do_not_contact": false
+   },
+   "enrollment_status": "active"
+  },
+  {
+   "mbr_id": "SYN-M-756799",
+   "first_name": "Darnell",
+   "last_name": "Thibodeaux",
+   "sex": "M",
+   "birth_year": 1952,
+   "preferred_language": "ht",
+   "phone": "(317) 555-0158",
+   "care_manager": "Gomez L.",
+   "risk_score": 0.96,
+   "open_gaps": [
+    "COL-E"
+   ],
+   "last_contact_at": "2026-09-01T23:41:00Z",
+   "last_contact_outcome": "wrong_number",
+   "contact_prefs": {
+    "phone": true,
+    "sms": false,
+    "do_not_contact": false
+   },
+   "enrollment_status": "active"
+  },
+  {
+   "mbr_id": "SYN-M-569053",
+   "first_name": "Elizabeth",
+   "last_name": "Nwosu",
+   "sex": "F",
+   "birth_year": 1947,
+   "preferred_language": "en",
+   "phone": "(317) 555-0141",
+   "care_manager": "Farouk S.",
+   "risk_score": 2.49,
+   "open_gaps": [
+    "BCS-E"
+   ],
+   "last_contact_at": "2026-09-18T18:13:00Z",
+   "last_contact_outcome": "no_answer",
+   "contact_prefs": {
+    "phone": true,
+    "sms": false,
+    "do_not_contact": false
+   },
+   "enrollment_status": "active"
+  },
+  {
+   "mbr_id": "SYN-M-327550",
+   "first_name": "Clifford",
+   "last_name": "Dunmore",
+   "sex": "F",
+   "birth_year": 1957,
+   "preferred_language": "es",
+   "phone": "(317) 555-0191",
+   "care_manager": "Engström K.",
+   "risk_score": 0.92,
+   "open_gaps": [
+    "GSD"
+   ],
+   "last_contact_at": "2026-10-20T20:59:00Z",
+   "last_contact_outcome": "voicemail",
+   "contact_prefs": {
+    "phone": true,
+    "sms": false,
+    "do_not_contact": false
+   },
+   "enrollment_status": "active"
+  },
+  {
+   "mbr_id": "SYN-M-185705",
+   "first_name": "Dolores",
+   "last_name": "Dunmore",
+   "sex": "F",
+   "birth_year": 1969,
+   "preferred_language": "en",
+   "phone": "(317) 555-0162",
+   "care_manager": "Gomez L.",
+   "risk_score": 3.86,
+   "open_gaps": [
+    "GSD",
+    "COL-E",
+    "BCS-E"
+   ],
+   "last_contact_at": "2026-11-26T21:56:00Z",
+   "last_contact_outcome": "voicemail",
+   "contact_prefs": {
+    "phone": true,
+    "sms": true,
+    "do_not_contact": false
+   },
+   "enrollment_status": "active"
+  }
+ ]
+}
