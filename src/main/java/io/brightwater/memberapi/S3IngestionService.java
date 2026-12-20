@@ -32,12 +32,16 @@ public class S3IngestionService {
     }
 
     public Map<String, Object> importConfiguredFiles(String tenantId) {
+        return importFiles(tenantId, sourceKeys, exportReader::read);
+    }
+
+    public Map<String, Object> importFiles(String tenantId, String keys, ExportReader reader) {
         String runId = UUID.randomUUID().toString();
         Instant started = Instant.now();
         jdbc.update("INSERT INTO ingestion_runs(run_id, tenant_id, status, started_at, source_keys) VALUES (?, ?, 'running', ?, ?)",
-                runId, tenantId, java.sql.Timestamp.from(started), sourceKeys);
+                runId, tenantId, java.sql.Timestamp.from(started), keys);
         try {
-            ImportResult result = mergeService.merge(tenantId, exportReader.read());
+            ImportResult result = mergeService.merge(tenantId, reader.read());
             Instant finished = Instant.now();
             jdbc.update("""
                     UPDATE ingestion_runs SET status='succeeded', finished_at=?, rows_seen=?, members_added=?,
@@ -46,7 +50,7 @@ public class S3IngestionService {
                     """, java.sql.Timestamp.from(finished), result.rowsSeen(), result.membersAdded(),
                     result.membersUpdated(), result.membersUnchanged(), result.claimsAdded(), result.claimsUpdated(), result.claimsDuplicates(),
                     result.rejectedRows(), result.conflictTies(), runId);
-            log.info("event=s3_import_completed run_id={} tenant_id={} rows_seen={} members_added={} members_updated={} claims_added={} claims_duplicates={} rejected_rows={} conflict_ties={}",
+            log.info("event=import_completed run_id={} tenant_id={} rows_seen={} members_added={} members_updated={} claims_added={} claims_duplicates={} rejected_rows={} conflict_ties={}",
                     runId, tenantId, result.rowsSeen(), result.membersAdded(), result.membersUpdated(), result.claimsAdded(),
                     result.claimsDuplicates(), result.rejectedRows(), result.conflictTies());
             Map<String, Object> response = new LinkedHashMap<>();
@@ -60,14 +64,19 @@ public class S3IngestionService {
         } catch (Exception e) {
             jdbc.update("UPDATE ingestion_runs SET status='failed', finished_at=?, failure_code=? WHERE run_id=?",
                     java.sql.Timestamp.from(Instant.now()), e.getClass().getSimpleName(), runId);
-            log.warn("event=s3_import_failed run_id={} tenant_id={} failure_code={}", runId, tenantId, e.getClass().getSimpleName());
+            log.warn("event=import_failed run_id={} tenant_id={} failure_code={}", runId, tenantId, e.getClass().getSimpleName());
             throw new ImportFailedException(runId);
         }
     }
 
+    @FunctionalInterface
+    public interface ExportReader {
+        S3ExportReader.ExportSet read() throws Exception;
+    }
+
     public static class ImportFailedException extends RuntimeException {
         public ImportFailedException(String runId) {
-            super("S3 import failed; inspect admin status using run " + runId);
+            super("Import failed; inspect admin status using run " + runId);
         }
     }
 }
