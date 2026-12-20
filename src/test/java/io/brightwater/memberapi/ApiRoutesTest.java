@@ -73,6 +73,25 @@ class ApiRoutesTest {
         return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    @Test
+    void acceptsV2PageAndUpdatesExistingWorklist() throws Exception {
+        String body = """
+                {"api_version":"v2","data":[{"member_id":"TEST-1","assigned_cm":"New Manager",
+                "hcc_risk":3.1,"status":"active","source_updated_at":"2026-12-16T00:00:00Z",
+                "gaps":[{"measure":"CLOSED","status":"closed"}],"consent":{"outreach":"revoked","channels":[]}}]}
+                """;
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/admin/tenants/brightwater/ingest/members"))
+                .header("X-API-Key", "route-test-key").header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        assertThat(client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+        JsonNode member = json(get("/v1/members/TEST-1", true));
+        assertThat(member.path("source_version").asText()).isEqualTo("v2");
+        assertThat(member.path("care_manager").asText()).isEqualTo("New Manager");
+        assertThat(member.path("contact_prefs").path("do_not_contact").asBoolean()).isTrue();
+        assertThat(json(get("/v1/tenants/brightwater/care-managers/New%20Manager/priority", true)).path("eligible_count").asInt()).isZero();
+        assertThat(json(get("/v1/claims/recent", true)).path("data").size()).isEqualTo(1);
+    }
+
     private JsonNode json(HttpResponse<String> response) throws Exception {
         assertThat(response.statusCode()).isEqualTo(200);
         return mapper.readTree(response.body());
