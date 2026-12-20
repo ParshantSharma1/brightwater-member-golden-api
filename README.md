@@ -21,7 +21,11 @@ $headers = @{ 'X-API-Key' = $env:APP_API_KEY }
 Invoke-RestMethod -Headers $headers 'http://localhost:8080/v1/members?page=1'
 ```
 
-An empty database returns an empty page until an import runs. To import from S3, set `S3_BUCKET`, `AWS_REGION`, and credentials through the AWS SDK default credential chain. The default object keys are the five `members_page_N.json` files, `recent_claims.json`, and `metadata.json`. Override them with `S3_MEMBERS_KEYS`, `S3_CLAIMS_KEY`, and `S3_METADATA_KEY`. Separate member keys with commas.
+The supplied synthetic exports are bundled in `src/main/resources/demo`. Set `DEMO_SEED=true` before starting the service to import them into the Brightwater tenant. The Render blueprint enables this for the demonstration. Each startup replays the same exports safely and records the run in the status endpoint. Leave `DEMO_SEED` unset for production and use a separate database for the demo.
+
+For the synthetic demo only, send `X-API_key: brightwater-demo-key` or `X-API-Key: brightwater-demo-key`. This public key permits read-only Brightwater demo routes. Some proxies strip underscores, so use `X-API-Key` if needed. Imports are disabled in demo mode. Never enable demo mode on a database containing real member data.
+
+Without a seed or import, the database is empty. To import from S3, set `S3_BUCKET`, `AWS_REGION`, and credentials through the AWS SDK default credential chain. The default object keys are the five `members_page_N.json` files, `recent_claims.json`, and `metadata.json`. Override them with `S3_MEMBERS_KEYS`, `S3_CLAIMS_KEY`, and `S3_METADATA_KEY`. Separate member keys with commas.
 
 ```powershell
 $env:S3_BUCKET = 'your-private-bucket'
@@ -29,7 +33,7 @@ $env:AWS_REGION = 'us-east-1'
 Invoke-RestMethod -Method Post -Headers $headers 'http://localhost:8080/v1/admin/tenants/brightwater/ingest'
 ```
 
-Grant the service only `s3:GetObject` for the configured object keys. Keep the bucket private. Supply credentials through the deployment secret store or an IAM role. Never commit credentials or member exports.
+Grant the service only `s3:GetObject` for the configured object keys. Keep the bucket private. Supply credentials through the deployment secret store or an IAM role. Only the assignment's synthetic demo exports belong in this public repository. Never commit credentials or real member exports.
 
 ## API
 
@@ -67,7 +71,7 @@ $env:TEST_DATA_DIR = 'C:\Users\DELL1\Downloads\test_data'
 mvn clean test
 ```
 
-The supplied-data test checks 112 members, 8 claims, and a second import with no new or updated records. The test files stay on the local machine and are excluded from Git.
+The supplied-data test checks 112 members, 8 claims, and a second import with no new or updated records. Set `TEST_DATA_DIR` to `src/main/resources/demo` to test the bundled synthetic exports.
 
 ## Deployment
 
@@ -95,4 +99,4 @@ For larger exports, stream S3 objects in bounded batches and use a durable job q
 
 ## AI usage
 
-ChatGPT assisted with the Java implementation, API design, merge and priority rules, tests, and this README. The implementation was exercised with synthetic route tests and the supplied local export files. The supplied member records are excluded from the repository.
+ChatGPT assisted with the Java implementation, API design, merge and priority rules, tests, and this README. The implementation was exercised with synthetic route tests and the supplied synthetic export files. Only synthetic assignment data is bundled for the demo.

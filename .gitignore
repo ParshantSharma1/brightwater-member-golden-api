@@ -10,3 +10,4 @@ test-data/
 members_page_*.json
 recent_claims.json
 metadata.json
+!src/main/resources/demo/*.json

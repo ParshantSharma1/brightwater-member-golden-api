@@ -13,6 +13,8 @@ services:
         generateValue: true
       - key: DEFAULT_TENANT
         value: brightwater
+      - key: DEMO_SEED
+        value: "true"
       - key: S3_BUCKET
         sync: false
       - key: AWS_REGION
