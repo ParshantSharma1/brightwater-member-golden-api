@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS member_records (
     PRIMARY KEY (tenant_id, member_id)
 );
 
+ALTER TABLE member_records ADD COLUMN IF NOT EXISTS source_version VARCHAR(32) NOT NULL DEFAULT 'v1';
+ALTER TABLE member_records ADD COLUMN IF NOT EXISTS mail_allowed BOOLEAN;
+
 CREATE INDEX IF NOT EXISTS ix_member_care_manager ON member_records(tenant_id, care_manager);
 CREATE INDEX IF NOT EXISTS ix_member_priority ON member_records(tenant_id, care_manager, risk_score DESC, open_gaps_count DESC);
 
@@ -59,4 +62,14 @@ CREATE TABLE IF NOT EXISTS source_metadata (
     tenant_id VARCHAR(80) PRIMARY KEY,
     payload TEXT NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+
+-- Restricted storage for pages that cannot yet be normalized. Apply a retention policy in production.
+CREATE TABLE IF NOT EXISTS schema_quarantine (
+    tenant_id VARCHAR(80) NOT NULL,
+    page_key VARCHAR(64) NOT NULL,
+    reason VARCHAR(40) NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (tenant_id, page_key)
 );

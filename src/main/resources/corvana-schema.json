@@ -1,0 +1,23 @@
+{
+  "versionPath": "/api_version",
+  "defaultVersion": "v1",
+  "precedence": ["v1", "v2"],
+  "versions": {
+    "v2": {
+      "timestamp": "/source_updated_at",
+      "fields": {
+        "mbr_id": "/member_id", "first_name": "/given_name", "last_name": "/family_name",
+        "sex": "/gender", "birth_year": "/birth_year", "preferred_language": "/language",
+        "phone": "/phone_e164", "care_manager": "/assigned_cm", "risk_score": "/hcc_risk",
+        "enrollment_status": "/status", "last_contact_at": "/last_outreach/at",
+        "last_contact_outcome": "/last_outreach/outcome"
+      },
+      "consent": {
+        "status": "/consent/outreach", "channels": "/consent/channels",
+        "granted": "granted", "revoked": "revoked",
+        "channelNames": {"phone": "phone", "sms": "sms", "mail": "mail"}
+      },
+      "gaps": {"array": "/gaps", "measure": "/measure", "status": "/status", "open": "open", "closed": "closed"}
+    }
+  }
+}
