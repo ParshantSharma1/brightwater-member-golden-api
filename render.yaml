@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: member-golden-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /readyz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: member-golden-db
+          property: connectionString
+      - key: APP_API_KEY
+        generateValue: true
+      - key: DEFAULT_TENANT
+        value: brightwater
+      - key: S3_BUCKET
+        sync: false
+      - key: AWS_REGION
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+
+databases:
+  - name: member-golden-db
+    plan: free
+    databaseName: member_golden
+    user: member_golden
