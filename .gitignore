@@ -1,0 +1,12 @@
+target/
+.env
+*.log
+*.db
+*.mv.db
+*.trace.db
+.idea/
+*.iml
+test-data/
+members_page_*.json
+recent_claims.json
+metadata.json

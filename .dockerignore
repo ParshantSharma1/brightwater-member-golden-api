@@ -1,0 +1,9 @@
+.git
+target
+.env
+*.log
+*.db
+test-data
+members_page_*.json
+recent_claims.json
+metadata.json
