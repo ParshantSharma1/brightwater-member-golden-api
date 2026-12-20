@@ -21,7 +21,7 @@ $headers = @{ 'X-API-Key' = $env:APP_API_KEY }
 Invoke-RestMethod -Headers $headers 'http://localhost:8080/v1/members?page=1'
 ```
 
-The supplied synthetic exports are bundled in `src/main/resources/demo`. Set `DEMO_SEED=true` before starting the service to import them into the Brightwater tenant. The Render blueprint enables this for the demonstration. Each startup replays the same exports safely and records the run in the status endpoint. Leave `DEMO_SEED` unset for production and use a separate database for the demo.
+The supplied synthetic exports are bundled in `src/main/resources/demo`. Set `DEMO_SEED=true` before starting the service to import them into the Brightwater tenant. The Render blueprint enables this for the demonstration. Each startup replays the same exports safely and records the run in the status endpoint. With v2 enabled, the demo contains 113 members and 8 claims. Leave `DEMO_SEED` unset for production and use a separate database for the demo.
 
 For the synthetic demo only, send `X-API_key: brightwater-demo-key` or `X-API-Key: brightwater-demo-key`. This public key permits read-only Brightwater demo routes. Some proxies strip underscores, so use `X-API-Key` if needed. Imports are disabled in demo mode. Never enable demo mode on a database containing real member data.
 
@@ -36,6 +36,29 @@ Invoke-RestMethod -Method Post -Headers $headers 'http://localhost:8080/v1/admin
 Grant the service only `s3:GetObject` for the configured object keys. Keep the bucket private. Supply credentials through the deployment secret store or an IAM role. Only the assignment's synthetic demo exports belong in this public repository. Never commit credentials or real member exports.
 
 ## API
+
+### Corvana schema cutover
+
+Member pages with no `api_version` retain the v1 format. A v2 page declares `api_version: "v2"`. The adapter maps vendor fields into the existing v1 response and priority fields, including assigned care manager, risk, open gaps, outreach history and consent. Only open gaps count. Revoked or unknown consent excludes outreach. Existing v1 routes and stored records remain readable. Responses add `source_version`.
+
+The latest source event wins. V2 uses `source_updated_at`; v1 uses `event_time` or the snapshot date at UTC midnight. Equal times use the configured version precedence, then canonical JSON order. A v2 event older than the v1 snapshot cannot replace it. The snapshot fallback is an approximation that requires vendor confirmation.
+
+For authenticated deployments with demo mode off, `POST /v1/admin/tenants/{tenantId}/ingest/members` accepts one v1 or v2 JSON page. It preserves claims and metadata. S3 imports also accept mixed page versions through `S3_MEMBERS_KEYS`. Importing the same page again is safe. Priority queries read the updated database directly.
+
+`CORVANA_MAPPING_FILE` can point to a reviewed JSON mapping file using a Spring resource location. The bundled `corvana-schema.json` defines JSON pointers, consent values and channel names, gap statuses, and version precedence. Add a compatible version there and include it in `CORVANA_SCHEMA_VERSIONS` as a comma-separated list. New transformation semantics may require code and tests. `PRIORITY_ALLOWED_CHANNELS` limits eligible channels to a comma-separated subset of `phone,sms,mail`.
+
+### Schema evolution and recovery
+
+The merge key is tenant plus member ID, across pages, imports and service instances. A database transaction locks the tenant during a merge. Arrival order has no effect on the final record. A later v1 event can replace v2 only when its source time is newer. At equal times the configured version precedence wins, followed by canonical JSON ordering for conflicts within a version. Missing v1 event times use the snapshot date. Confirm that fallback with the vendor before production.
+
+Mappings support renamed and nested fields, timestamp paths, consent values and channels, and gap status mappings. The golden API fields remain stable. Set the page version explicitly for every new format. Unknown or disabled versions and invalid member pages are retained in a restricted quarantine table rather than overwriting good records. Valid rows from a partially invalid page can still merge. After reviewing a mapping, deploy it, enable the version, then use the authenticated admin routes:
+
+- `GET /v1/admin/tenants/{tenantId}/schema-quarantine` lists page keys and reasons without payloads.
+- `POST /v1/admin/tenants/{tenantId}/schema-quarantine/{pageKey}/replay` retries the stored page. Successful replay removes it from quarantine; unsuccessful replay keeps it for review.
+
+Quarantine pages contain member data. Restrict database and admin access, encrypt storage, and establish retention and deletion policies. Mappings are reviewed configuration, not automatically generated from vendor prose. New structures or business rules beyond supported mappings require code and tests. Unversioned pages are treated as v1 for compatibility, so vendors must identify new versions explicitly.
+
+To stop accepting mapped versions, set `CORVANA_SCHEMA_VERSIONS=none` and restart. Existing v2 records remain in place. Restoring earlier data requires a backup or a corrective source event. Demo mode disables administrative imports and exposes only synthetic read-only data.
 
 All routes below require `X-API-Key`.
 
