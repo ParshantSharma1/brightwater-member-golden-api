@@ -13,6 +13,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.Arrays;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -20,16 +24,19 @@ import org.springframework.stereotype.Service;
 public class PriorityService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final Set<String> allowedChannels;
 
-    public PriorityService(JdbcTemplate jdbc, ObjectMapper mapper) {
+    public PriorityService(JdbcTemplate jdbc, ObjectMapper mapper,
+                           @Value("${app.priority.allowed-channels:phone,sms,mail}") String channels) {
         this.jdbc = jdbc;
         this.mapper = mapper;
+        this.allowedChannels = Arrays.stream(channels.split(",")).map(String::trim).collect(Collectors.toUnmodifiableSet());
     }
 
     public Map<String, Object> forCareManager(String tenantId, String careManager, int limit) {
         List<MemberCandidate> all = jdbc.query("""
                 SELECT member_id, payload, data_quality_status, enrollment_status, risk_score,
-                    open_gaps_count, last_contact_at, consent_known, do_not_contact, phone_allowed, sms_allowed
+                    open_gaps_count, last_contact_at, consent_known, do_not_contact, phone_allowed, sms_allowed, mail_allowed, source_version
                 FROM member_records WHERE tenant_id=? AND care_manager=?
                 """, this::mapCandidate, tenantId, careManager);
 
@@ -54,6 +61,7 @@ public class PriorityService {
             MemberCandidate candidate = eligible.get(i);
             Map<String, Object> row = new LinkedHashMap<>(candidate.payload());
             row.put("tenant_id", tenantId);
+            row.put("source_version", candidate.version());
             row.put("priority_rank", i + 1);
             row.put("priority_reasons", reasons(candidate));
             ranked.add(row);
@@ -83,16 +91,20 @@ public class PriorityService {
         Boolean doNotContact = rs.getObject("do_not_contact", Boolean.class);
         Boolean phone = rs.getObject("phone_allowed", Boolean.class);
         Boolean sms = rs.getObject("sms_allowed", Boolean.class);
+        Boolean mail = rs.getObject("mail_allowed", Boolean.class);
         return new MemberCandidate(rs.getString("member_id"), parsed, rs.getString("data_quality_status"),
                 rs.getString("enrollment_status"), risk, gaps, timestamp == null ? null : timestamp.toInstant(),
-                rs.getBoolean("consent_known"), doNotContact, phone, sms);
+                rs.getBoolean("consent_known"), doNotContact, phone, sms, mail, rs.getString("source_version"));
     }
 
     private String exclusionReason(MemberCandidate c) {
         if (!"valid".equals(c.qualityStatus())) return "data_quality";
         if (!c.consentKnown()) return "consent_unknown";
         if (Boolean.TRUE.equals(c.doNotContact())) return "opted_out";
-        if (!Boolean.TRUE.equals(c.phoneAllowed()) && !Boolean.TRUE.equals(c.smsAllowed())) return "no_allowed_channel";
+        boolean channel = (allowedChannels.contains("phone") && Boolean.TRUE.equals(c.phoneAllowed()))
+                || (allowedChannels.contains("sms") && Boolean.TRUE.equals(c.smsAllowed()))
+                || (allowedChannels.contains("mail") && Boolean.TRUE.equals(c.mailAllowed()));
+        if (!channel) return "no_allowed_channel";
         if ("deceased".equals(c.status())) return "deceased";
         if (!"active".equals(c.status()) && !"pending".equals(c.status())) return "invalid_enrollment_status";
         if (c.riskScore() == null || c.openGaps() == null) return "data_quality";
@@ -110,5 +122,6 @@ public class PriorityService {
 
     private record MemberCandidate(String memberId, Map<String, Object> payload, String qualityStatus,
                                    String status, Double riskScore, Integer openGaps, Instant lastContact,
-                                   boolean consentKnown, Boolean doNotContact, Boolean phoneAllowed, Boolean smsAllowed) {}
+                                   boolean consentKnown, Boolean doNotContact, Boolean phoneAllowed, Boolean smsAllowed,
+                                   Boolean mailAllowed, String version) {}
 }

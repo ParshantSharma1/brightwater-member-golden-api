@@ -16,10 +16,12 @@ import org.springframework.stereotype.Component;
 public class DemoSeedRunner implements ApplicationRunner {
     private final ObjectMapper mapper;
     private final S3IngestionService ingestion;
+    private final MemberSchemaAdapter schemas;
 
-    public DemoSeedRunner(ObjectMapper mapper, S3IngestionService ingestion) {
+    public DemoSeedRunner(ObjectMapper mapper, S3IngestionService ingestion, MemberSchemaAdapter schemas) {
         this.mapper = mapper;
         this.ingestion = ingestion;
+        this.schemas = schemas;
     }
 
     @Override
@@ -32,6 +34,7 @@ public class DemoSeedRunner implements ApplicationRunner {
         for (int page = 1; page <= 5; page++) {
             pages.add(read("members_page_" + page + ".json"));
         }
+        if (schemas.enabled("v2")) pages.add(read("members_v2_overlap.json"));
         return new S3ExportReader.ExportSet(pages, read("recent_claims.json"), read("metadata.json"));
     }
 

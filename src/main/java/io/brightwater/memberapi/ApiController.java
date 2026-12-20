@@ -2,6 +2,7 @@ package io.brightwater.memberapi;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -32,15 +34,17 @@ public class ApiController {
     private final ObjectMapper mapper;
     private final PriorityService priorityService;
     private final S3IngestionService ingestionService;
+    private final MergeService mergeService;
     private final String defaultTenant;
 
     public ApiController(JdbcTemplate jdbc, ObjectMapper mapper, PriorityService priorityService,
-                         S3IngestionService ingestionService,
+                         S3IngestionService ingestionService, MergeService mergeService,
                          @Value("${app.default-tenant:brightwater}") String defaultTenant) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.priorityService = priorityService;
         this.ingestionService = ingestionService;
+        this.mergeService = mergeService;
         this.defaultTenant = defaultTenant;
     }
 
@@ -119,7 +123,7 @@ public class ApiController {
     @GetMapping("/v1/tenants/{tenantId}/members/{memberId}")
     public Map<String, Object> getMember(@PathVariable String tenantId, @PathVariable String memberId) {
         List<Map<String, Object>> rows = jdbc.query("""
-                SELECT tenant_id, member_id, event_time, payload, data_quality_status
+                SELECT tenant_id, member_id, event_time, payload, data_quality_status, source_version
                 FROM member_records WHERE tenant_id=? AND member_id=?
                 """, this::mapMember, tenantId, memberId);
         if (rows.isEmpty()) throw new NotFoundException();
@@ -155,7 +159,7 @@ public class ApiController {
         args.add(limit);
         args.add(offset);
         List<Map<String, Object>> data = jdbc.query("""
-                SELECT tenant_id, member_id, event_time, payload, data_quality_status
+                SELECT tenant_id, member_id, event_time, payload, data_quality_status, source_version
                 FROM member_records
                 """ + where + " ORDER BY member_id LIMIT ? OFFSET ?", this::mapMember, args.toArray());
         attachClaims(tenantId, data);
@@ -206,6 +210,27 @@ public class ApiController {
         return ingestionService.importConfiguredFiles(tenantId);
     }
 
+    @PostMapping("/v1/admin/tenants/{tenantId}/ingest/members")
+    public Map<String, Object> importMemberPage(@PathVariable String tenantId, @RequestBody JsonNode page) {
+        if (!page.isObject() || !page.path("data").isArray()) throw new IllegalArgumentException("Invalid member page");
+        return ingestionService.importFiles(tenantId, "api:member-page", () -> new S3ExportReader.ExportSet(
+                List.of(new S3ExportReader.SourceJson("api:member-page", page)), null, null));
+    }
+
+    @GetMapping("/v1/admin/tenants/{tenantId}/schema-quarantine")
+    public List<Map<String, Object>> quarantineStatus(@PathVariable String tenantId) {
+        return jdbc.query("""
+                SELECT page_key, reason, created_at FROM schema_quarantine
+                WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100
+                """, (rs, n) -> Map.of("page_key", rs.getString("page_key"), "reason", rs.getString("reason"),
+                "created_at", rs.getTimestamp("created_at").toInstant().toString()), tenantId);
+    }
+
+    @PostMapping("/v1/admin/tenants/{tenantId}/schema-quarantine/{pageKey}/replay")
+    public ImportResult replayQuarantine(@PathVariable String tenantId, @PathVariable String pageKey) {
+        return mergeService.replayQuarantine(tenantId, pageKey);
+    }
+
     @GetMapping("/v1/admin/tenants/{tenantId}/status")
     public Map<String, Object> status(@PathVariable String tenantId) {
         long members = jdbc.queryForObject("SELECT COUNT(*) FROM member_records WHERE tenant_id=?", Long.class, tenantId);
@@ -226,6 +251,7 @@ public class ApiController {
         result.put("mbr_id", rs.getString("member_id"));
         result.put("event_time", rs.getTimestamp("event_time").toInstant().toString());
         result.put("data_quality_status", rs.getString("data_quality_status"));
+        result.put("source_version", rs.getString("source_version"));
         return result;
     }
 

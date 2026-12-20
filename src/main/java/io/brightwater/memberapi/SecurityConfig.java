@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.util.UriUtils;
 
 @Configuration
 public class SecurityConfig implements WebMvcConfigurer {
@@ -55,7 +56,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         || path.equals("/v1/admin/tenants/brightwater/status")
                         || path.equals("/v1/tenants/brightwater/members")
                         || path.matches("/v1/tenants/brightwater/members/[A-Za-z0-9_-]+")
-                        || path.matches("/v1/tenants/brightwater/care-managers/[A-Za-z0-9_-]+/priority")
+                        || demoPriorityPath(path)
                         || path.equals("/v1/tenants/brightwater/claims/recent"));
                 if (!allowed) response.sendError(403, "Demo key is read-only");
                 return allowed;
@@ -74,6 +75,18 @@ public class SecurityConfig implements WebMvcConfigurer {
         private static boolean matches(String expected, String supplied) {
             return supplied != null && MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                     supplied.getBytes(StandardCharsets.UTF_8));
+        }
+
+        private static boolean demoPriorityPath(String path) {
+            String prefix = "/v1/tenants/brightwater/care-managers/";
+            String suffix = "/priority";
+            if (!path.startsWith(prefix) || !path.endsWith(suffix) || path.length() <= prefix.length() + suffix.length()) return false;
+            try {
+                String manager = UriUtils.decode(path.substring(prefix.length(), path.length() - suffix.length()), StandardCharsets.UTF_8);
+                return manager.matches("[\\p{L}\\p{M}\\p{N} ._'’-]+") && !manager.equals(".") && !manager.equals("..");
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
         }
     }
 }

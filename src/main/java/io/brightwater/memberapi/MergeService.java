@@ -27,10 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class MergeService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final MemberSchemaAdapter schemas;
 
-    public MergeService(JdbcTemplate jdbc, ObjectMapper mapper) {
+    public MergeService(JdbcTemplate jdbc, ObjectMapper mapper, MemberSchemaAdapter schemas) {
         this.jdbc = jdbc;
         this.mapper = mapper;
+        this.schemas = schemas;
     }
 
     @Transactional
@@ -47,32 +49,41 @@ public class MergeService {
         for (S3ExportReader.SourceJson source : exports.memberPages()) {
             JsonNode document = source.document();
             if (!document.path("data").isArray()) {
+                quarantine(tenantId, document, "invalid_envelope");
                 rejected++;
                 continue;
             }
+            String version = schemas.version(document);
+            if (!schemas.enabled(version)) {
+                quarantine(tenantId, document, "unsupported_schema");
+                rejected += Math.max(1, document.path("data").size());
+                continue;
+            }
             JsonNode snapshotNode = document.get("snapshot_date");
-            LocalDate snapshotDate = parseDate(snapshotNode);
+            boolean pageQuarantined = false;
             for (JsonNode row : document.path("data")) {
                 rowsSeen++;
-                if (!row.isObject() || row.path("mbr_id").asText("").isBlank() || snapshotDate == null) {
+                MemberSchemaAdapter.Normalized normalized = schemas.normalize(version, row, snapshotNode);
+                if (normalized == null) {
+                    if (!pageQuarantined) {
+                        quarantine(tenantId, document, "invalid_member");
+                        pageQuarantined = true;
+                    }
                     rejected++;
                     continue;
                 }
-                Instant eventTime = memberEventTime(row, snapshotDate);
-                if (eventTime == null) {
-                    rejected++;
-                    continue;
-                }
-                events.add(new MemberEvent(row.path("mbr_id").asText().trim(), snapshotDate, eventTime, canonical(row)));
+                events.add(new MemberEvent(normalized.id(), normalized.snapshot(), normalized.time(),
+                        canonical(normalized.payload()), normalized.version()));
             }
         }
 
         // Sort before merging so duplicate rows in one batch do not depend on file order.
         events.sort(Comparator.comparing(MemberEvent::memberId)
                 .thenComparing(MemberEvent::eventTime)
+                .thenComparingInt(event -> schemas.precedence(event.version()))
                 .thenComparing(MemberEvent::payload));
         for (MemberEvent event : events) {
-            ExistingMember current = findMember(tenantId, event.memberId());
+            MemberState current = findMember(tenantId, event.memberId());
             if (current == null) {
                 insertMember(tenantId, event);
                 added++;
@@ -81,12 +92,13 @@ public class MergeService {
                 updated++;
             } else if (event.eventTime().isBefore(current.eventTime())) {
                 unchanged++;
-            } else if (event.payload().equals(current.payload())) {
+            } else if (event.payload().equals(current.payload()) && event.version().equals(current.version())) {
                 unchanged++;
             } else {
                 conflictTies++;
-                // A canonical payload tie-break makes equal-event-time results order independent.
-                if (event.payload().compareTo(current.payload()) > 0) {
+                int versionOrder = Integer.compare(schemas.precedence(event.version()), schemas.precedence(current.version()));
+                // Prefer the configured schema at equal event times, then canonical JSON.
+                if (versionOrder > 0 || (versionOrder == 0 && event.payload().compareTo(current.payload()) > 0)) {
                     updateMember(tenantId, event);
                     updated++;
                 } else {
@@ -99,7 +111,8 @@ public class MergeService {
         int claimsAdded = 0;
         int claimsUpdated = 0;
         int claimsDuplicates = 0;
-        JsonNode claimRows = exports.claims().document().path("data");
+        JsonNode claimRows = exports.claims() == null ? null : exports.claims().document().path("data");
+        if (claimRows != null) {
         if (!claimRows.isArray()) {
             rejected++;
         } else {
@@ -149,7 +162,9 @@ public class MergeService {
                 }
             }
         }
+        }
 
+        if (exports.metadata() != null) {
         JsonNode safeMetadata = safeMetadata(exports.metadata().document());
         int metadataUpdated = jdbc.update("UPDATE source_metadata SET payload=?, updated_at=CURRENT_TIMESTAMP WHERE tenant_id=?",
                 canonical(safeMetadata), tenantId);
@@ -157,14 +172,46 @@ public class MergeService {
             jdbc.update("INSERT INTO source_metadata(tenant_id, payload, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
                     tenantId, canonical(safeMetadata));
         }
+        }
 
         return new ImportResult(rowsSeen, added, updated, unchanged, claimsSeen, claimsAdded, claimsUpdated,
                 claimsDuplicates, rejected, conflictTies);
     }
 
-    private ExistingMember findMember(String tenantId, String memberId) {
-        List<ExistingMember> rows = jdbc.query("SELECT event_time, payload FROM member_records WHERE tenant_id = ? AND member_id = ?",
-                (rs, rowNum) -> new ExistingMember(rs.getTimestamp("event_time").toInstant(), rs.getString("payload")), tenantId, memberId);
+    // Retain the original page for controlled replay after a mapping is fixed.
+    // The hash is tenant-scoped and never logged with the payload.
+    private void quarantine(String tenantId, JsonNode document, String reason) {
+        String payload = canonical(document);
+        String key = sha256(tenantId + "\n" + payload);
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM schema_quarantine WHERE tenant_id=? AND page_key=?", Integer.class, tenantId, key);
+        if (count == null || count == 0) {
+            jdbc.update("""
+                    INSERT INTO schema_quarantine(tenant_id, page_key, reason, payload, created_at)
+                    VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    """, tenantId, key, reason, payload);
+        }
+    }
+
+    @Transactional
+    public synchronized ImportResult replayQuarantine(String tenantId, String key) {
+        lockTenant(tenantId);
+        List<String> pages = jdbc.query(
+                "SELECT payload FROM schema_quarantine WHERE tenant_id=? AND page_key=?",
+                (rs, rowNum) -> rs.getString("payload"), tenantId, key);
+        if (pages.isEmpty()) throw new ApiController.NotFoundException();
+        JsonNode page = readTree(pages.getFirst());
+        ImportResult result = merge(tenantId, new S3ExportReader.ExportSet(
+                List.of(new S3ExportReader.SourceJson("quarantine", page)), null, null));
+        if (result.rejectedRows() == 0) {
+            jdbc.update("DELETE FROM schema_quarantine WHERE tenant_id=? AND page_key=?", tenantId, key);
+        }
+        return result;
+    }
+
+    private MemberState findMember(String tenantId, String memberId) {
+        List<MemberState> rows = jdbc.query("SELECT event_time, payload, source_version FROM member_records WHERE tenant_id = ? AND member_id = ?",
+                (rs, rowNum) -> new MemberState(rs.getTimestamp("event_time").toInstant(), rs.getString("payload"), rs.getString("source_version")), tenantId, memberId);
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
@@ -189,18 +236,18 @@ public class MergeService {
         jdbc.update("""
                 UPDATE member_records SET event_time=?, snapshot_date=?, payload=?, care_manager=?, enrollment_status=?,
                     risk_score=?, open_gaps_count=?, last_contact_at=?, consent_known=?, do_not_contact=?,
-                    phone_allowed=?, sms_allowed=?, data_quality_status=?, updated_at=CURRENT_TIMESTAMP
+                    phone_allowed=?, sms_allowed=?, data_quality_status=?, mail_allowed=?, source_version=?, updated_at=CURRENT_TIMESTAMP
                 WHERE tenant_id=? AND member_id=?
                 """, values[2], values[3], values[4], values[5], values[6], values[7], values[8], values[9],
-                values[10], values[11], values[12], values[13], values[14], tenantId, event.memberId());
+                values[10], values[11], values[12], values[13], values[14], values[15], values[16], tenantId, event.memberId());
     }
 
     private String memberSql() {
         return """
                 INSERT INTO member_records(tenant_id, member_id, event_time, snapshot_date, payload, care_manager,
                     enrollment_status, risk_score, open_gaps_count, last_contact_at, consent_known, do_not_contact,
-                    phone_allowed, sms_allowed, data_quality_status, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    phone_allowed, sms_allowed, data_quality_status, mail_allowed, source_version, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                 """;
     }
 
@@ -210,6 +257,7 @@ public class MergeService {
         Boolean doNotContact = boolOrNull(prefs.get("do_not_contact"));
         Boolean phone = boolOrNull(prefs.get("phone"));
         Boolean sms = boolOrNull(prefs.get("sms"));
+        Boolean mail = boolOrNull(prefs.get("mail"));
         boolean consentKnown = doNotContact != null && phone != null && sms != null;
         String status = row.path("enrollment_status").asText(null);
         Double risk = row.path("risk_score").isNumber() ? row.path("risk_score").asDouble() : null;
@@ -219,7 +267,7 @@ public class MergeService {
         return new Object[]{tenantId, event.memberId(), Timestamp.from(event.eventTime()), sqlDate(event.snapshotDate()),
                 event.payload(), blankToNull(row.path("care_manager").asText(null)), status, risk,
                 gaps < 0 ? null : gaps, lastContact == null ? null : Timestamp.from(lastContact), consentKnown,
-                doNotContact, phone, sms, quality};
+                doNotContact, phone, sms, quality, mail, event.version()};
     }
 
     private static String qualityStatus(JsonNode row, boolean consentKnown, Double risk, int gaps, String status) {
@@ -238,11 +286,6 @@ public class MergeService {
             if (document.has(key)) safe.set(key, document.get(key));
         }
         return safe;
-    }
-
-    private Instant memberEventTime(JsonNode row, LocalDate snapshotDate) {
-        if (row.has("event_time")) return parseInstant(row.get("event_time"));
-        return snapshotDate.atStartOfDay(ZoneOffset.UTC).toInstant();
     }
 
     private String canonical(JsonNode node) {
@@ -315,6 +358,7 @@ public class MergeService {
         }
     }
 
-    private record MemberEvent(String memberId, LocalDate snapshotDate, Instant eventTime, String payload) {}
+    private record MemberEvent(String memberId, LocalDate snapshotDate, Instant eventTime, String payload, String version) {}
+    private record MemberState(Instant eventTime, String payload, String version) {}
     private record ExistingMember(Instant eventTime, String payload) {}
 }
